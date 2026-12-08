@@ -618,6 +618,9 @@ export default function PagosHabilesScreen() {
               <View style={[styles.gridCell, styles.colCliente]}>
                 <Text style={styles.headerText}>CLIENTE</Text>
               </View>
+              <View style={[styles.gridCell, styles.colTotal]}>
+                <Text style={styles.headerText}>PAGO ABONADO</Text>
+              </View>
               <View style={[styles.gridCell, styles.colMonto]}>
                 <Text style={styles.headerText}>MONTO PRESTADO</Text>
               </View>
@@ -633,9 +636,7 @@ export default function PagosHabilesScreen() {
               <View style={[styles.gridCell, styles.colTotal]}>
                 <Text style={styles.headerText}>SALDO PENDIENTE</Text>
               </View>
-              <View style={[styles.gridCell, styles.colTotal]}>
-                <Text style={styles.headerText}>PAGO ABONADO</Text>
-              </View>
+
               <View style={[styles.gridCell, styles.colEmpleado]}>
                 <Text style={styles.headerText}>REGISTRADO POR</Text>
               </View>
@@ -709,6 +710,11 @@ export default function PagosHabilesScreen() {
                         {nombreCliente}
                       </Text>
                     </View>
+                    <View style={[styles.gridCell, styles.colTotal]}>
+                      <Text style={[styles.cellTextBold, { color: "#16a34a" }]}>
+                        {Number(item.monto_pagado).toFixed(2)}
+                      </Text>
+                    </View>
                     <View style={[styles.gridCell, styles.colMonto]}>
                       <Text style={styles.cellText}>
                         {Number(item.monto_prestado).toFixed(2)}
@@ -734,11 +740,7 @@ export default function PagosHabilesScreen() {
                         {Number(item.saldo_pendiente).toFixed(2)}
                       </Text>
                     </View>
-                    <View style={[styles.gridCell, styles.colTotal]}>
-                      <Text style={[styles.cellTextBold, { color: "#16a34a" }]}>
-                        {Number(item.monto_pagado).toFixed(2)}
-                      </Text>
-                    </View>
+
                     <View style={[styles.gridCell, styles.colEmpleado]}>
                       <Text style={styles.cellText} numberOfLines={1}>
                         {item.registrado_por_cedula || "Sistema"}
@@ -1262,7 +1264,7 @@ const styles = StyleSheet.create({
     color: "#0f172a",
   },
   colFecha: {
-    width: 115,
+    width: 100,
   },
   colCliente: {
     width: 190,

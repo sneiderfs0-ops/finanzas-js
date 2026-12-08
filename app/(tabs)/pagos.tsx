@@ -420,6 +420,10 @@ export default function CrearPagoScreen({ route }: any) {
     const monedaPagoActual = monedaPago;
     const tasaActual = tasaNum;
     const cedulaUsuarioActual = usuarioActual.cedula;
+    const fechaPagoFinal =
+      usarFechaManual && usuarioActual.tipo === "Administrador"
+        ? `${fechaManual}T00:00:00`
+        : obtenerFechaHoraExactaVenezuela();
 
     const datosPago: any = {
       prestamo_id: prestamoIdActual,
@@ -428,10 +432,7 @@ export default function CrearPagoScreen({ route }: any) {
       moneda_pago: monedaPagoActual,
       tasa_cambio: tasaActual,
       registrado_por_cedula: cedulaUsuarioActual,
-      fecha_pago:
-        usarFechaManual && usuarioActual.tipo === "Administrador"
-          ? `${fechaManual}T00:00:00`
-          : obtenerFechaHoraExactaVenezuela(),
+      fecha_pago: fechaPagoFinal,
     };
 
     try {
@@ -441,13 +442,40 @@ export default function CrearPagoScreen({ route }: any) {
 
       if (errorPago) throw errorPago;
 
+      // 1. Actualizar visualmente al instante la tarjeta a verde ("Pagado hoy") y restar el saldo
+      if (fechaPagoFinal.startsWith(fechaHoyStr)) {
+        setPagosHoy((prev) => [
+          ...prev,
+          {
+            prestamo_id: prestamoIdActual,
+            monto_pagado: montoPActual,
+            moneda: monedaPActual,
+            moneda_pago: monedaPagoActual,
+          },
+        ]);
+      }
+
+      setTodosLosPrestamos((prev) =>
+        prev.map((p) =>
+          p.id === prestamoIdActual
+            ? {
+                ...p,
+                saldo_pendiente: Math.max(
+                  0,
+                  (p.saldo_pendiente || 0) - montoPActual,
+                ),
+              }
+            : p,
+        ),
+      );
+
+      // 2. Cerrar el modal del formulario inmediatamente sin abrir modal de confirmación
       setMontoFisico("");
       setModalPagoVisible(false);
       setPrestamoSeleccionado(null);
 
-      await cargarPrestamosActivosYPagosHoy(clientes);
-
-      mostrarMensaje("exito", "Pago realizado satisfactoriamente.");
+      // 3. Sincronizar con Supabase en segundo plano sin bloquear la pantalla
+      cargarPrestamosActivosYPagosHoy(clientes);
     } catch (err: any) {
       mostrarMensaje(
         "error",

@@ -30,17 +30,6 @@ interface Cliente {
   ruta_id?: string;
 }
 
-interface PrestamoActivo {
-  id: string;
-  cedula: string;
-  monto_prestado?: number;
-  monto_total: number;
-  saldo_pendiente: number;
-  moneda: string;
-  frecuencia?: string;
-  fecha_prestamo: string;
-}
-
 export default function CrearPrestamoScreen({ route }: any) {
   const clienteCedulaParam = route?.params?.clienteCedula || null;
   const { width } = useWindowDimensions();
@@ -55,11 +44,8 @@ export default function CrearPrestamoScreen({ route }: any) {
     clienteCedulaParam,
   );
 
-  // Modal principal de Crear Préstamo / Renovación al seleccionar un cliente
+  // Modal principal de Crear Préstamo al seleccionar un cliente
   const [modalPrestamoVisible, setModalPrestamoVisible] = useState(false);
-  // Modal informativo de detalles de la renovación
-  const [modalInfoRenovacionVisible, setModalInfoRenovacionVisible] =
-    useState(false);
 
   const [nombreBusqueda, setNombreBusqueda] = useState("");
 
@@ -89,15 +75,6 @@ export default function CrearPrestamoScreen({ route }: any) {
     new Date().toISOString().split("T")[0],
   );
 
-  // ESTADOS PARA LA RENOVACIÓN DE PRÉSTAMOS
-  const [esRenovacion, setEsRenovacion] = useState(false);
-  const [prestamosActivosCliente, setPrestamosActivosCliente] = useState<
-    PrestamoActivo[]
-  >([]);
-  const [prestamoPadreSeleccionado, setPrestamoPadreSeleccionado] = useState<
-    string | null
-  >(null);
-
   const [usuarioActual, setUsuarioActual] = useState<{
     id: string;
     cedula: string;
@@ -108,34 +85,6 @@ export default function CrearPrestamoScreen({ route }: any) {
   useEffect(() => {
     obtenerUsuarioLogueadoYCargarDatos();
   }, []);
-
-  // Cargar préstamos activos cuando el usuario selecciona un cliente y marca renovación
-  useEffect(() => {
-    if (esRenovacion && clienteSeleccionado) {
-      cargarPrestamosActivosCliente(clienteSeleccionado);
-    } else {
-      setPrestamosActivosCliente([]);
-      setPrestamoPadreSeleccionado(null);
-    }
-  }, [esRenovacion, clienteSeleccionado]);
-
-  const cargarPrestamosActivosCliente = async (cedulaCliente: string) => {
-    try {
-      const { data, error } = await supabase
-        .from("prestamos")
-        .select(
-          "id, cedula, monto_prestado, monto_total, saldo_pendiente, moneda, frecuencia, fecha_prestamo",
-        )
-        .eq("cedula", cedulaCliente)
-        .eq("estado", "activo")
-        .gt("saldo_pendiente", 0);
-
-      if (error) throw error;
-      if (data) setPrestamosActivosCliente(data);
-    } catch (err) {
-      console.log("Error cargando préstamos activos para renovación:", err);
-    }
-  };
 
   const obtenerUsuarioLogueadoYCargarDatos = async () => {
     setCargandoClientes(true);
@@ -288,8 +237,6 @@ export default function CrearPrestamoScreen({ route }: any) {
 
   const abrirModalCliente = (cedula: string) => {
     setClienteSeleccionado(cedula);
-    setEsRenovacion(false);
-    setPrestamoPadreSeleccionado(null);
     setMonto("");
     setModalPrestamoVisible(true);
   };
@@ -369,15 +316,12 @@ export default function CrearPrestamoScreen({ route }: any) {
   const valorCuota =
     cuotasNum > 0 ? Math.ceil(montoTotal / cuotasNum / 100) * 100 : 0;
 
-  const prestamoPadreObj = prestamosActivosCliente.find(
-    (p) => p.id === prestamoPadreSeleccionado,
-  );
-  const saldoPendientePadre = Number(prestamoPadreObj?.saldo_pendiente || 0);
-  const efectivoAEntregarRenovacion = esRenovacion
-    ? Math.max(0, montoNum - saldoPendientePadre)
-    : montoNum;
-
   const mostrarMensaje = (tipo: "exito" | "error", mensaje: string) => {
+    if (tipo === "exito") {
+      setModalPrestamoVisible(false);
+      return;
+    }
+
     setTipoResultado(tipo);
     setMensajeResultado(mensaje);
 
@@ -393,9 +337,6 @@ export default function CrearPrestamoScreen({ route }: any) {
 
   const cerrarModalPrestamo = () => {
     setModalPrestamoVisible(false);
-    setEsRenovacion(false);
-    setPrestamoPadreSeleccionado(null);
-    setPrestamosActivosCliente([]);
     setUsarFechaManual(false);
   };
 
@@ -415,14 +356,6 @@ export default function CrearPrestamoScreen({ route }: any) {
       mostrarMensaje(
         "error",
         "No se pudo identificar qué empleado, secretaria o administrador está realizando el registro.",
-      );
-      return;
-    }
-
-    if (esRenovacion && !prestamoPadreSeleccionado) {
-      mostrarMensaje(
-        "error",
-        "Has marcado renovación, por favor selecciona cuál préstamo activo deseas renovar.",
       );
       return;
     }
@@ -468,10 +401,6 @@ export default function CrearPrestamoScreen({ route }: any) {
             : obtenerFechaHoraExactaVenezuela(),
       };
 
-      if (esRenovacion && prestamoPadreSeleccionado) {
-        objetoPrestamo.prestamo_padre_id = prestamoPadreSeleccionado;
-      }
-
       const { error: errorPrestamo } = await supabase
         .from("prestamos")
         .insert([objetoPrestamo]);
@@ -482,15 +411,10 @@ export default function CrearPrestamoScreen({ route }: any) {
       setModalPrestamoVisible(false);
       setUsarFechaManual(false);
       setFechaManual(new Date().toISOString().split("T")[0]);
-      setEsRenovacion(false);
-      setPrestamoPadreSeleccionado(null);
-      setPrestamosActivosCliente([]);
 
       mostrarMensaje(
         "exito",
-        esRenovacion
-          ? "¡Préstamo renovado exitosamente! El crédito anterior ha sido cerrado y la caja actualizada."
-          : "El préstamo se ha registrado satisfactoriamente y la caja ha sido actualizada.",
+        "El préstamo se ha registrado satisfactoriamente y la caja ha sido actualizada.",
       );
     } catch (err: any) {
       console.log("Error al guardar préstamo:", err.message);
@@ -616,7 +540,7 @@ export default function CrearPrestamoScreen({ route }: any) {
         </ScrollView>
       </KeyboardAvoidingView>
 
-      {/* MODAL PRINCIPAL PARA CREAR PRÉSTAMO / RENOVACIÓN */}
+      {/* MODAL PRINCIPAL PARA CREAR PRÉSTAMO */}
       <Modal
         animationType="fade"
         transparent={true}
@@ -659,7 +583,7 @@ export default function CrearPrestamoScreen({ route }: any) {
 
               <Text style={styles.label}>1. Seleccionar Moneda</Text>
               <View style={styles.rowSelector}>
-                {(["USD", "COP"] as const).map((m) => (
+                {(["COP", "USD"] as const).map((m) => (
                   <TouchableOpacity
                     key={m}
                     style={[
@@ -674,7 +598,7 @@ export default function CrearPrestamoScreen({ route }: any) {
                         moneda === m && styles.selectChipTxtActive,
                       ]}
                     >
-                      {m === "USD" ? "💵 Dólares (USD)" : "🇨🇴 Pesos (COP)"}
+                      {m === "COP" ? "🇨🇴 Pesos (COP)" : "💵 Dólares (USD)"}
                     </Text>
                   </TouchableOpacity>
                 ))}
@@ -704,97 +628,6 @@ export default function CrearPrestamoScreen({ route }: any) {
                     </Text>
                   </TouchableOpacity>
                 ))}
-              </View>
-
-              {/* CHECKBOX DE RENOVACIÓN Y LISTA DE PRÉSTAMOS ACTIVOS DEL CLIENTE */}
-              <View style={styles.adminDateContainer}>
-                <View style={styles.renewalTopRow}>
-                  <TouchableOpacity
-                    style={styles.checkboxRow}
-                    onPress={() => setEsRenovacion(!esRenovacion)}
-                    activeOpacity={0.8}
-                  >
-                    <View
-                      style={[
-                        styles.checkboxBox,
-                        esRenovacion && styles.checkboxBoxActive,
-                      ]}
-                    >
-                      {esRenovacion && (
-                        <Text style={styles.checkboxCheck}>✓</Text>
-                      )}
-                    </View>
-                    <Text style={styles.checkboxLabel}>
-                      🔄 ¿Renovación del préstamo?
-                    </Text>
-                  </TouchableOpacity>
-
-                  {esRenovacion && prestamoPadreObj && (
-                    <TouchableOpacity
-                      style={styles.infoRenovBtn}
-                      onPress={() => setModalInfoRenovacionVisible(true)}
-                    >
-                      <Text style={styles.infoRenovBtnText}>
-                        Ver detalle renovación
-                      </Text>
-                    </TouchableOpacity>
-                  )}
-                </View>
-
-                {esRenovacion && (
-                  <View style={styles.datePickerWrapper}>
-                    <Text style={styles.subLabel}>
-                      Seleccione el préstamo activo a renovar:
-                    </Text>
-                    {clienteSeleccionado ? (
-                      prestamosActivosCliente.length > 0 ? (
-                        prestamosActivosCliente.map((p, idx) => {
-                          const isSelected = prestamoPadreSeleccionado === p.id;
-                          return (
-                            <TouchableOpacity
-                              key={p.id}
-                              style={[
-                                styles.loanOptionCard,
-                                isSelected && styles.loanOptionCardActive,
-                              ]}
-                              onPress={() => setPrestamoPadreSeleccionado(p.id)}
-                            >
-                              <Text
-                                style={[
-                                  styles.loanOptionTitle,
-                                  isSelected && styles.selectChipTxtActive,
-                                ]}
-                              >
-                                Préstamo #{idx + 1} • Monto prestado: ${" "}
-                                {formatearSinDecimales(p.monto_prestado)}{" "}
-                                {p.moneda}
-                              </Text>
-                              <Text
-                                style={[
-                                  styles.loanOptionSub,
-                                  isSelected && styles.selectChipTxtActive,
-                                ]}
-                              >
-                                Saldo Pendiente: ${" "}
-                                {formatearSinDecimales(p.saldo_pendiente)}{" "}
-                                {p.moneda}
-                              </Text>
-                            </TouchableOpacity>
-                          );
-                        })
-                      ) : (
-                        <Text style={styles.warningText}>
-                          Este cliente no tiene préstamos activos pendientes por
-                          cobrar.
-                        </Text>
-                      )
-                    ) : (
-                      <Text style={styles.warningText}>
-                        Seleccione un cliente para ver sus créditos activos.
-                      </Text>
-                    )}
-                  </View>
-                )}
               </View>
 
               <Text style={styles.label}>3. Frecuencia de Pago</Text>
@@ -883,27 +716,6 @@ export default function CrearPrestamoScreen({ route }: any) {
                   <Text style={styles.calcText}>Frecuencia:</Text>
                   <Text style={styles.bold}>{frecuencia.toUpperCase()}</Text>
                 </View>
-                {esRenovacion && prestamoPadreObj && (
-                  <>
-                    <View style={styles.calcRow}>
-                      <Text style={styles.calcText}>
-                        Saldo Pendiente Anterior:
-                      </Text>
-                      <Text style={styles.bold}>
-                        $ {formatearSinDecimales(saldoPendientePadre)} {moneda}
-                      </Text>
-                    </View>
-                    <View style={styles.calcRow}>
-                      <Text style={styles.calcText}>
-                        Efectivo a Entregar (Caja):
-                      </Text>
-                      <Text style={styles.boldEmerald}>
-                        $ {formatearSinDecimales(efectivoAEntregarRenovacion)}{" "}
-                        {moneda}
-                      </Text>
-                    </View>
-                  </>
-                )}
                 <View style={styles.calcRow}>
                   <Text style={styles.calcText}>Total con Interés:</Text>
                   <Text style={styles.bold}>
@@ -980,11 +792,7 @@ export default function CrearPrestamoScreen({ route }: any) {
                   {loading ? (
                     <ActivityIndicator color="#fff" />
                   ) : (
-                    <Text style={styles.buttonText}>
-                      {esRenovacion
-                        ? "Registrar Renovación"
-                        : "Registrar Préstamo"}
-                    </Text>
+                    <Text style={styles.buttonText}>Registrar Préstamo</Text>
                   )}
                 </TouchableOpacity>
               </View>
@@ -993,104 +801,27 @@ export default function CrearPrestamoScreen({ route }: any) {
         </View>
       </Modal>
 
-      {/* MODAL DE INFORMACIÓN DE RENOVACIÓN */}
+      {/* MODAL DE ERROR */}
       <Modal
         animationType="fade"
         transparent={true}
         statusBarTranslucent={true}
-        visible={modalInfoRenovacionVisible}
-        onRequestClose={() => setModalInfoRenovacionVisible(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalExitoContainer}>
-            <Text style={styles.modalExitoTitle}>
-              Información de Renovación
-            </Text>
-            <View style={styles.infoRenovBox}>
-              <View style={styles.calcRow}>
-                <Text style={styles.calcText}>Cliente:</Text>
-                <Text style={styles.bold}>
-                  {clienteObjetoSeleccionado
-                    ? `${clienteObjetoSeleccionado.nombres} ${clienteObjetoSeleccionado.apellidos}`
-                    : "-"}
-                </Text>
-              </View>
-              <View style={styles.calcRow}>
-                <Text style={styles.calcText}>Saldo pendiente anterior:</Text>
-                <Text style={styles.bold}>
-                  $ {formatearSinDecimales(saldoPendientePadre)} {moneda}
-                </Text>
-              </View>
-              <View style={styles.calcRow}>
-                <Text style={styles.calcText}>Nuevo monto prestado:</Text>
-                <Text style={styles.bold}>
-                  $ {formatearSinDecimales(montoNum)} {moneda}
-                </Text>
-              </View>
-              <View style={styles.calcRow}>
-                <Text style={styles.calcText}>Efectivo a entregar caja:</Text>
-                <Text style={styles.boldEmerald}>
-                  $ {formatearSinDecimales(efectivoAEntregarRenovacion)}{" "}
-                  {moneda}
-                </Text>
-              </View>
-              <View style={styles.calcRow}>
-                <Text style={styles.calcText}>Interés ({porcentajeNum}%):</Text>
-                <Text style={styles.bold}>
-                  +$ {formatearSinDecimales(totalInteres)} {moneda}
-                </Text>
-              </View>
-              <View style={[styles.calcRow, styles.calcRowLast]}>
-                <Text style={styles.calcText}>Monto total nuevo:</Text>
-                <Text style={styles.boldViolet}>
-                  $ {formatearSinDecimales(montoTotal)} {moneda}
-                </Text>
-              </View>
-            </View>
-            <TouchableOpacity
-              style={styles.successButton}
-              onPress={() => setModalInfoRenovacionVisible(false)}
-            >
-              <Text style={styles.successButtonText}>Entendido</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
-
-      {/* MODAL PERSONALIZADO DE RESULTADO */}
-      <Modal
-        animationType="fade"
-        transparent={true}
-        statusBarTranslucent={true}
-        visible={modalResultadoVisible}
+        visible={modalResultadoVisible && tipoResultado === "error"}
         onRequestClose={() => setModalResultadoVisible(false)}
       >
         <View style={styles.modalOverlay}>
           <View style={styles.modalExitoContainer}>
             <View
-              style={[
-                styles.successIconContainer,
-                tipoResultado === "error" && styles.errorIconContainer,
-              ]}
+              style={[styles.successIconContainer, styles.errorIconContainer]}
             >
-              <Text
-                style={[
-                  styles.successIconText,
-                  tipoResultado === "error" && styles.errorIconText,
-                ]}
-              >
-                {tipoResultado === "exito" ? "✓" : "✕"}
+              <Text style={[styles.successIconText, styles.errorIconText]}>
+                ✕
               </Text>
             </View>
-            <Text style={styles.modalExitoTitle}>
-              {tipoResultado === "exito" ? "¡Operación Exitosa!" : "Atención"}
-            </Text>
+            <Text style={styles.modalExitoTitle}>Atención</Text>
             <Text style={styles.modalExitoMessage}>{mensajeResultado}</Text>
             <TouchableOpacity
-              style={[
-                styles.successButton,
-                tipoResultado === "error" && styles.errorButton,
-              ]}
+              style={[styles.successButton, styles.errorButton]}
               onPress={() => setModalResultadoVisible(false)}
             >
               <Text style={styles.successButtonText}>Aceptar</Text>
@@ -1240,10 +971,6 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     color: "#7c3aed",
   },
-  boldEmerald: {
-    fontWeight: "800",
-    color: "#16a34a",
-  },
   label: {
     fontSize: 13.5,
     fontWeight: "700",
@@ -1339,13 +1066,6 @@ const styles = StyleSheet.create({
     padding: 12,
     marginTop: 14,
   },
-  renewalTopRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    flexWrap: "wrap",
-    gap: 8,
-  },
   checkboxRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -1374,48 +1094,8 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: "#4c1d95",
   },
-  infoRenovBtn: {
-    backgroundColor: "#ede9fe",
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "#c4b5fd",
-  },
-  infoRenovBtnText: {
-    color: "#5b21b6",
-    fontSize: 12,
-    fontWeight: "700",
-  },
   datePickerWrapper: {
     marginTop: 10,
-  },
-  loanOptionCard: {
-    padding: 11,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: "#cbd5e1",
-    backgroundColor: "#ffffff",
-    marginBottom: 8,
-  },
-  loanOptionCardActive: {
-    backgroundColor: "#7c3aed",
-    borderColor: "#7c3aed",
-  },
-  loanOptionTitle: {
-    fontSize: 13.5,
-    fontWeight: "700",
-    color: "#0f172a",
-  },
-  loanOptionSub: {
-    fontSize: 12.5,
-    color: "#475569",
-    marginTop: 2,
-  },
-  warningText: {
-    color: "#b45309",
-    fontSize: 13,
-    fontStyle: "italic",
   },
   helperText: {
     fontSize: 12,
@@ -1487,10 +1167,9 @@ const styles = StyleSheet.create({
   },
   modalTitle: {
     fontSize: 17,
-    fontWeight: "600",
+    fontWeight: "bold",
     color: "#0f172a",
     flex: 1,
-    fontWeight: "bold",
   },
   closeBtn: {
     padding: 6,
@@ -1529,15 +1208,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     borderWidth: 1,
     borderColor: "#e2e8f0",
-  },
-  infoRenovBox: {
-    width: "100%",
-    backgroundColor: "#f8fafc",
-    borderRadius: 12,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: "#e2e8f0",
-    marginBottom: 18,
   },
   successIconContainer: {
     width: 56,
